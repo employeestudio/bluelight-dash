@@ -42,7 +42,7 @@ const LineChart = ({ config, customWidth, customPadding }) => {
   const colors = ['#0077B0', '#E36C2E', '#4CAF50', '#9C27B0', '#FF9800', '#00BCD4', '#F44336', '#795548'];
 
   return (
-    <div className="bg-white" style={{ borderRadius: '4px', border: '1px solid #E1EAEB' }}>
+    <div className="bg-white" style={{ borderRadius: '4px', border: '1px solid #E1EAEB', padding: '12px 16px' }}>
       <svg width={chartWidth} height={chartHeight} style={{ fontFamily: 'Work Sans, sans-serif' }}>
         <text x={padding.left} y={25} textAnchor="start" fontSize="12" fontWeight="600" fill="#333">
           {config.title}
@@ -66,12 +66,14 @@ const LineChart = ({ config, customWidth, customPadding }) => {
         })}
 
         {years.map((year, idx) => {
-          // Only show even years starting from 2016
-          if (year === "2015" || parseInt(year) % 2 !== 0) return null;
+          const yearNum = parseInt(year.substring(0, 4));
+          const prevYearNum = idx > 0 ? parseInt(years[idx - 1].substring(0, 4)) : -1;
+          // Only show even years >= 2016, at their first occurrence
+          if (yearNum < 2016 || yearNum % 2 !== 0 || yearNum === prevYearNum) return null;
           const x = padding.left + idx * xStep;
           return (
             <text key={idx} x={x} y={padding.top + innerHeight + 20} textAnchor="middle" fontSize="10" fill="#666">
-              {year}
+              {String(yearNum)}
             </text>
           );
         })}
@@ -85,30 +87,45 @@ const LineChart = ({ config, customWidth, customPadding }) => {
 
           const color = line.color || colors[lineIdx % colors.length];
 
+          // Pre-compute which indices have labels, for stagger ordering
+          const labeledIndices = line.dataPoints
+            .map((p, i) => (line.showDataLabels || p.label !== undefined) ? i : -1)
+            .filter(i => i !== -1);
+
           return (
             <g key={lineIdx}>
-              <polyline points={points} fill="none" stroke={color} strokeWidth="1.5" />
+              <polyline points={points} fill="none" stroke={color} strokeWidth="2" />
               {line.dataPoints.map((point, idx) => {
                 const x = padding.left + idx * xStep;
                 const y = padding.top + innerHeight - (point.value / yMax) * innerHeight;
-                
-                // Determine if label should be above or below the point
-                const isNearTop = y < (padding.top + innerHeight * 0.3);
-                const labelY = isNearTop ? y + 15 : y - 8;
-                
+                const hasLabel = line.showDataLabels || point.label !== undefined;
+
+                // Stagger labels above/below by position among labeled points
+                const labelRank = labeledIndices.indexOf(idx);
+                const isNearTop = y < (padding.top + innerHeight * 0.25);
+                const isNearBottom = y > (padding.top + innerHeight * 0.85);
+                let labelY: number;
+                if (isNearTop) {
+                  labelY = y + 16;
+                } else if (isNearBottom) {
+                  labelY = y - 8;
+                } else {
+                  labelY = labelRank % 2 === 0 ? y - 10 : y + 16;
+                }
+
                 return (
                   <g key={idx}>
                     <circle cx={x} cy={y} r="3" fill={color} />
-                    {line.showDataLabels && (
-                      <text 
-                        x={x} 
-                        y={labelY} 
-                        textAnchor="middle" 
-                        fontSize="9" 
+                    {hasLabel && (
+                      <text
+                        x={x}
+                        y={labelY}
+                        textAnchor="middle"
+                        fontSize="9"
                         fontWeight="600"
                         fill="#333"
                       >
-                        {point.value}
+                        {point.label ?? point.value}
                       </text>
                     )}
                   </g>
@@ -220,9 +237,33 @@ const DemographicChart = ({ config, customWidth, facilityLegendLabel }) => {
     return <HorizontalDemographicChart config={config} customWidth={customWidth} facilityLegendLabel={facilityLegendLabel} />;
   }
 
-  const chartHeight = 200;
+  const chartHeight = 210;
   const chartWidth = customWidth || 385;
-  const padding = { top: 40, right: 15, bottom: 45, left: 35 };
+
+  // Scale font size down to fit title on one line; floor at 8px
+  const availableWidth = chartWidth - 35 - 15;
+  const titleStr = config.title || '';
+  const neededWidthAt12 = titleStr.length * 6.8;
+  const titleFontSize = neededWidthAt12 > availableWidth
+    ? Math.max(8, Math.floor(availableWidth * 12 / (titleStr.length * 6.8)))
+    : 12;
+  const pxPerChar = 6.8 * titleFontSize / 12;
+  const titleMaxChars = Math.floor(availableWidth / pxPerChar);
+  const titleWords = titleStr.split(' ');
+  const titleLines: string[] = [];
+  let currentTitleLine = '';
+  for (const word of titleWords) {
+    const candidate = currentTitleLine ? `${currentTitleLine} ${word}` : word;
+    if (candidate.length > titleMaxChars && currentTitleLine) {
+      titleLines.push(currentTitleLine);
+      currentTitleLine = word;
+    } else {
+      currentTitleLine = candidate;
+    }
+  }
+  if (currentTitleLine) titleLines.push(currentTitleLine);
+
+  const padding = { top: titleLines.length > 1 ? 54 : 50, right: 15, bottom: 45, left: 35 };
   const innerWidth = chartWidth - padding.left - padding.right;
   const innerHeight = chartHeight - padding.top - padding.bottom;
 
@@ -232,9 +273,11 @@ const DemographicChart = ({ config, customWidth, facilityLegendLabel }) => {
   return (
     <div className="bg-white" style={{ borderRadius: '4px', border: '1px solid #E1EAEB' }}>
       <svg width={chartWidth} height={chartHeight} style={{ fontFamily: 'Work Sans, sans-serif' }}>
-        <text x={padding.left} y={25} textAnchor="start" fontSize="12" fontWeight="600" fill="#333">
-          {config.title}
-        </text>
+        {titleLines.map((line, i) => (
+          <text key={i} x={padding.left} y={titleLines.length > 1 ? 14 + i * 13 : 25} textAnchor="start" fontSize={titleFontSize} fontWeight="600" fill="#333">
+            {line}
+          </text>
+        ))}
         
         {config.showSubtitle && (
           <text x={padding.left} y={38} textAnchor="start" fontSize="8" fill="#666" fontStyle="italic">
@@ -1010,7 +1053,7 @@ const Dashboard = () => {
         </div>
       )}
 
-      <div className="bg-white p-6 rounded-lg shadow-lg max-w-[8.5in] mx-auto" style={{ width: '8.5in' }}>
+      <div className="bg-white p-6 rounded-lg shadow-lg max-w-[900px] mx-auto" style={{ width: '900px' }}>
         {activeVersion === 'v3' ? (
           <>
             <div className="pb-3 mb-4" style={{ borderRadius: '4px', background: '#F5F7F7', padding: '12px 16px', border: '1px solid #E1EAEB' }}>
@@ -1100,38 +1143,32 @@ const Dashboard = () => {
               </div>
             ) : (
               <div className="space-y-3">
-                <div className="grid grid-cols-3 gap-3">
-                  {currentData.charts.slice(0, 3).map((chart, idx) => (
-                    <DemographicChart key={idx} config={chart} customWidth={250} facilityLegendLabel={currentData.facilityLegendLabel} />
-                  ))}
+                <div className="flex gap-3">
+                  <DemographicChart config={currentData.charts[0]} customWidth={357} facilityLegendLabel={currentData.facilityLegendLabel} />
+                  <DemographicChart config={currentData.charts[1]} customWidth={209} facilityLegendLabel={currentData.facilityLegendLabel} />
+                  <DemographicChart config={currentData.charts[2]} customWidth={262} facilityLegendLabel={currentData.facilityLegendLabel} />
                 </div>
-                <div className="grid grid-cols-2 gap-3">
-                  {currentData.charts.slice(3, 5).map((chart, idx) => (
-                    <DemographicChart key={idx + 3} config={chart} facilityLegendLabel={currentData.facilityLegendLabel} />
-                  ))}
+                <div className="flex gap-3">
+                  <DemographicChart config={currentData.charts[3]} customWidth={420} facilityLegendLabel={currentData.facilityLegendLabel} />
+                  <DemographicChart config={currentData.charts[4]} customWidth={420} facilityLegendLabel={currentData.facilityLegendLabel} />
                 </div>
-                <div className="grid grid-cols-2 gap-3">
-                  {currentData.charts.slice(5, 7).map((chart, idx) => (
-                    <DemographicChart key={idx + 5} config={chart} facilityLegendLabel={currentData.facilityLegendLabel} />
-                  ))}
+                <div className="flex gap-3">
+                  <DemographicChart config={currentData.charts[5]} customWidth={420} facilityLegendLabel={currentData.facilityLegendLabel} />
+                  <DemographicChart config={currentData.charts[6]} customWidth={420} facilityLegendLabel={currentData.facilityLegendLabel} />
                 </div>
                 {(currentData.charts[8]?.categories?.length ?? 0) > 10 ? (
                   <>
                     <div className="grid grid-cols-2 gap-3">
-                      <DemographicChart config={currentData.charts[7]} facilityLegendLabel={currentData.facilityLegendLabel} />
+                      <DemographicChart config={currentData.charts[7]} customWidth={420} facilityLegendLabel={currentData.facilityLegendLabel} />
                     </div>
                     <div>
-                      <DemographicChart config={currentData.charts[8]} customWidth={770} facilityLegendLabel={currentData.systemwideLegendLabel} />
+                      <DemographicChart config={currentData.charts[8]} customWidth={852} facilityLegendLabel={currentData.systemwideLegendLabel} />
                     </div>
                   </>
                 ) : (
                   <div className="flex gap-3">
-                    <div style={{ width: '40%' }}>
-                      <DemographicChart config={currentData.charts[7]} customWidth={305} facilityLegendLabel={currentData.facilityLegendLabel} />
-                    </div>
-                    <div style={{ width: '60%' }}>
-                      <DemographicChart config={currentData.charts[8]} customWidth={465} facilityLegendLabel={currentData.systemwideLegendLabel} />
-                    </div>
+                    <DemographicChart config={currentData.charts[7]} customWidth={340} facilityLegendLabel={currentData.facilityLegendLabel} />
+                    <DemographicChart config={currentData.charts[8]} customWidth={500} facilityLegendLabel={currentData.systemwideLegendLabel} />
                   </div>
                 )}
               </div>
