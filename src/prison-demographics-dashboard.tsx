@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import TimeSeriesChart from './TimeSeriesChart';
+import altonaLines from './altona-lines.json';
 
 const LineChart = ({ config, customWidth, customPadding }) => {
   const chartWidth = customWidth || 385;
@@ -354,7 +356,7 @@ const DemographicChart = ({ config, customWidth, facilityLegendLabel }) => {
 };
 
 const Dashboard = () => {
-  const [activeVersion, setActiveVersion] = useState('v1');
+  const [activeVersion, setActiveVersion] = useState(new URLSearchParams(window.location.search).get('v') || 'v1');
   const [showConfig, setShowConfig] = useState(false);
   const [selectedChart, setSelectedChart] = useState(0);
   
@@ -585,6 +587,7 @@ const Dashboard = () => {
         }
       ]
     },
+    v4: altonaLines,
     v3: {
       facilityName: "Collins Correctional Facility",
       date: "2016-2024",
@@ -737,7 +740,6 @@ const Dashboard = () => {
   return (
     <div className="w-full mx-auto p-4 bg-gray-50" style={{ fontFamily: 'Work Sans, sans-serif' }}>
       <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Work+Sans:wght@400;600;700&display=swap');
         @media print {
           .no-print { display: none !important; }
         }
@@ -749,6 +751,7 @@ const Dashboard = () => {
           <div className="flex gap-2">
             <button onClick={() => setActiveVersion('v1')} className={`px-6 py-2 rounded font-medium transition-colors ${activeVersion === 'v1' ? 'bg-blue-600 text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300'}`}>Version 1 (Population)</button>
             <button onClick={() => setActiveVersion('v2')} className={`px-6 py-2 rounded font-medium transition-colors ${activeVersion === 'v2' ? 'bg-blue-600 text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300'}`}>Version 2 (Interview Sample)</button>
+            <button onClick={() => setActiveVersion('v4')} className={`px-6 py-2 rounded font-medium transition-colors ${activeVersion === 'v4' ? 'bg-blue-600 text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300'}`}>Version 4 (Population Over Time)</button>
             <button onClick={() => setActiveVersion('v3')} className={`px-6 py-2 rounded font-medium transition-colors ${activeVersion === 'v3' ? 'bg-blue-600 text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300'}`}>Version 3 (Line Graphs)</button>
           </div>
         </div>
@@ -783,7 +786,7 @@ const Dashboard = () => {
                 reader.onload = (event) => {
                   try {
                     const imported = JSON.parse(event.target.result);
-                    setConfig(imported);
+                    setConfig(prev => ({ ...prev, ...imported })); // merge, so a config with only v1/v2 keeps v3
                   } catch (err) {
                     alert('Invalid JSON file');
                   }
@@ -795,7 +798,7 @@ const Dashboard = () => {
         </div>
       </div>
 
-      {showConfig && activeVersion !== 'v3' && (
+      {showConfig && activeVersion !== 'v3' && activeVersion !== 'v4' && (
         <div className="no-print bg-white p-6 rounded-lg border mb-4 space-y-4">
           <h3 className="font-semibold text-lg mb-4">
             {activeVersion === 'v1' ? 'Version 1' : 'Version 2'} Configuration
@@ -1054,7 +1057,18 @@ const Dashboard = () => {
       )}
 
       <div className="bg-white p-6 rounded-lg shadow-lg max-w-[900px] mx-auto" style={{ width: '900px' }}>
-        {activeVersion === 'v3' ? (
+        {activeVersion === 'v4' ? (
+          <>
+            <div className="pb-3 mb-4" style={{ borderRadius: '4px', background: '#F5F7F7', padding: '12px 16px', border: '1px solid #E1EAEB' }}>
+              <h1 style={{ fontSize: '12px', fontWeight: '600' }}>
+                Population Demographics as of {currentData.date} | {currentData.facilityName}
+              </h1>
+            </div>
+            <div className="space-y-3">
+              {currentData.charts.map((c, i) => <TimeSeriesChart key={i} config={c} />)}
+            </div>
+          </>
+        ) : activeVersion === 'v3' ? (
           <>
             <div className="pb-3 mb-4" style={{ borderRadius: '4px', background: '#F5F7F7', padding: '12px 16px', border: '1px solid #E1EAEB' }}>
               <h1 style={{ fontSize: '12px', fontWeight: '600' }}>
@@ -1138,6 +1152,31 @@ const Dashboard = () => {
                     <div style={{ width: '60%' }}>
                       <DemographicChart config={currentData.charts[7]} customWidth={465} facilityLegendLabel={currentData.facilityLegendLabel} />
                     </div>
+                  </div>
+                )}
+              </div>
+            ) : currentData.charts.length < 9 ? (
+              // 8-chart interview dashboard (no Unit/Building Code chart): 2 charts per row, 420 + 12 + 420 = 852
+              <div className="space-y-3">
+                {[[0, 1], [2, 3], [4, 5]].map(([l, r]) => (
+                  <div key={l} className="flex gap-3">
+                    <DemographicChart config={currentData.charts[l]} customWidth={420} facilityLegendLabel={currentData.facilityLegendLabel} />
+                    <DemographicChart config={currentData.charts[r]} customWidth={420} facilityLegendLabel={currentData.facilityLegendLabel} />
+                  </div>
+                ))}
+                {(currentData.charts[7]?.categories?.length ?? 0) > 10 ? (
+                  <>
+                    <div className="grid grid-cols-2 gap-3">
+                      <DemographicChart config={currentData.charts[6]} customWidth={420} facilityLegendLabel={currentData.facilityLegendLabel} />
+                    </div>
+                    <div>
+                      <DemographicChart config={currentData.charts[7]} customWidth={852} facilityLegendLabel={currentData.systemwideLegendLabel} />
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex gap-3">
+                    <DemographicChart config={currentData.charts[6]} customWidth={340} facilityLegendLabel={currentData.facilityLegendLabel} />
+                    <DemographicChart config={currentData.charts[7]} customWidth={500} facilityLegendLabel={currentData.systemwideLegendLabel} />
                   </div>
                 )}
               </div>

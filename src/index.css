@@ -1,3 +1,13 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* Static (non-variable) Work Sans, so Chrome's Save-as-PDF embeds real TrueType fonts instead of Type 3 glyph procedures (which InDesign mangles) */
+@font-face { font-family: 'Work Sans'; font-weight: 400; src: url('./fonts/WorkSans-Regular.ttf') format('truetype'); }
+@font-face { font-family: 'Work Sans'; font-weight: 600; src: url('./fonts/WorkSans-SemiBold.ttf') format('truetype'); }
+@font-face { font-family: 'Work Sans'; font-weight: 700; src: url('./fonts/WorkSans-Bold.ttf') format('truetype'); }
+
+/* keep background fills (legend swatches etc.) when printing / saving as PDF */
+@media print {
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
