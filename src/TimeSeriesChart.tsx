@@ -8,7 +8,6 @@ type Chart = { title: string; kind: 'single' | 'multi'; callouts?: string[]; ser
 const INK = '#333';
 const MUTED = '#666';
 const GRID = '#E1EAEB';
-const GAP_DAYS = 100; // a bigger jump than this between snapshots is drawn dashed
 const t = (d: string) => new Date(d + 'T00:00:00Z').getTime();
 const DAY = 86400000;
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -79,21 +78,11 @@ export default function TimeSeriesChart({ config, width = 852 }: { config: Chart
         ))}
 
         {config.series.map((s) => {
-          const segs: { d: string; dashed: boolean }[] = [];
-          const dots: [number, number][] = [];
-          for (let i = 1; i < s.points.length; i++) {
-            const a = s.points[i - 1], b = s.points[i];
-            const dashed = (t(b[0]) - t(a[0])) / DAY > GAP_DAYS;
-            segs.push({ d: `M${X(a[0])},${Y(a[1])} L${X(b[0])},${Y(b[1])}`, dashed });
-            if (dashed) dots.push([X(a[0]), Y(a[1])], [X(b[0]), Y(b[1])]); // mark the real snapshots on either side of a gap
-          }
-          const solid = segs.filter((g) => !g.dashed).map((g) => g.d).join(' ');
-          const dashed = segs.filter((g) => g.dashed).map((g) => g.d).join(' ');
+          // every segment is solid, including across gaps in the data
+          const d = s.points.map((p, i) => `${i ? 'L' : 'M'}${X(p[0])},${Y(p[1])}`).join(' ');
           return (
             <g key={s.label}>
-              {dashed && <path d={dashed} fill="none" stroke={s.color} strokeWidth="1.6" strokeDasharray="3 3" opacity="0.7" />}
-              {solid && <path d={solid} fill="none" stroke={s.color} strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" />}
-              {dots.map(([x, y], i) => <circle key={i} cx={x} cy={y} r="2.2" fill={s.color} />)}
+              <path d={d} fill="none" stroke={s.color} strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" />
             </g>
           );
         })}
